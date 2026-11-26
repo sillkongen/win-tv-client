@@ -1,0 +1,5 @@
+# Core runtime
+python-mpv>=1.0.0        # libmpv Python bindings (needs mpv-2.dll on PATH)
+
+# Optional: channel logo images in the sidebar
+# Pillow>=10.0.0
