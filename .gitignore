@@ -3,6 +3,10 @@ linux-tv-client/
 files/
 *.dll
 
+# .NET build output
+WinTvClient/bin/
+WinTvClient/obj/
+
 # Python
 __pycache__/
 *.py[cod]

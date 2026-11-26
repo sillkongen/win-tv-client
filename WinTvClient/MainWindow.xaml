@@ -1,0 +1,183 @@
+<Window x:Class="WinTvClient.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="TV" Background="{StaticResource BrBg}"
+        Width="1100" Height="680" MinWidth="420" MinHeight="240"
+        WindowStartupLocation="CenterScreen"
+        KeyDown="Window_KeyDown">
+
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition x:Name="RowHeader" Height="36"/>
+      <RowDefinition Height="*"/>
+    </Grid.RowDefinitions>
+
+    <!-- ═══ HEADER ═══════════════════════════════════════════════════════ -->
+    <Grid x:Name="Header" Grid.Row="0" Background="{StaticResource BrHeader}">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="Auto"/>
+      </Grid.ColumnDefinitions>
+
+      <!-- Left: sidebar toggle + title -->
+      <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+        <Button Style="{StaticResource FlatBtn}" Content="☰" FontSize="16" Padding="10,4"
+                ToolTip="Toggle channel list (Tab)" Click="BtnToggleSidebar_Click"/>
+        <TextBlock Text="TV" Foreground="{StaticResource BrText}" FontSize="14"
+                   FontWeight="SemiBold" FontFamily="Segoe UI"
+                   VerticalAlignment="Center" Margin="4,0,0,0"/>
+        <TextBlock x:Name="TxtChannelCount" Foreground="{StaticResource BrMuted}"
+                   FontSize="11" FontFamily="Segoe UI"
+                   VerticalAlignment="Center" Margin="10,0,0,0"/>
+      </StackPanel>
+
+      <!-- Right: controls -->
+      <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+        <Button Style="{StaticResource FlatBtn}" Content="⊟" ToolTip="Mini / popout (P)"
+                Click="BtnMini_Click"/>
+        <Button Style="{StaticResource FlatBtn}" Content="⛶" ToolTip="Fullscreen (F)"
+                Click="BtnFullscreen_Click"/>
+      </StackPanel>
+    </Grid>
+
+    <!-- ═══ MAIN ══════════════════════════════════════════════════════════ -->
+    <Grid Grid.Row="1">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition x:Name="ColSidebar" Width="260"/>
+        <ColumnDefinition Width="1"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+
+      <!-- Sidebar -->
+      <Grid x:Name="Sidebar" Grid.Column="0" Background="{StaticResource BrSidebar}">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Search -->
+        <Border Grid.Row="0" Padding="8,8,8,4">
+          <TextBox x:Name="TxtSearch" GotFocus="TxtSearch_GotFocus"
+                   LostFocus="TxtSearch_LostFocus"
+                   TextChanged="TxtSearch_TextChanged"/>
+        </Border>
+
+        <!-- Group filter -->
+        <Border Grid.Row="1" Padding="8,0,8,6">
+          <ComboBox x:Name="CboGroup" SelectionChanged="CboGroup_SelectionChanged"/>
+        </Border>
+
+        <!-- Hide dead toggle -->
+        <Border Grid.Row="2" Padding="8,0,8,4">
+          <CheckBox x:Name="ChkHideDead" Content="Hide dead channels"
+                    Foreground="{StaticResource BrMuted}"
+                    FontFamily="Segoe UI" FontSize="11"
+                    Checked="ChkHideDead_Changed" Unchecked="ChkHideDead_Changed"/>
+        </Border>
+
+        <!-- Channel list -->
+        <ListBox x:Name="LstChannels" Grid.Row="3"
+                 Background="Transparent" BorderThickness="0"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 ItemContainerStyle="{StaticResource ChannelItem}"
+                 SelectionChanged="LstChannels_SelectionChanged"
+                 MouseDoubleClick="LstChannels_DoubleClick">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="32"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="{Binding Number}" FontSize="10"
+                           Foreground="{StaticResource BrMuted}" FontFamily="Segoe UI"
+                           VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12"
+                           FontFamily="Segoe UI" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"
+                           Foreground="{Binding IsDead, Converter={StaticResource DeadColorConverter}}"/>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Grid>
+
+      <!-- Separator -->
+      <Border x:Name="SidebarSep" Grid.Column="1" Background="{StaticResource BrBorder}"/>
+
+      <!-- ═══ VIDEO AREA ══════════════════════════════════════════════════ -->
+      <Grid Grid.Column="2" Background="{StaticResource BrVideo}">
+
+        <!-- mpv render target (HwndHost added in code-behind) -->
+        <ContentControl x:Name="VideoHost" Focusable="False"/>
+
+        <!-- Placeholder (shown when nothing is playing) -->
+        <StackPanel x:Name="Placeholder" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    IsHitTestVisible="False">
+          <TextBlock Text="📺" FontSize="48" HorizontalAlignment="Center" Opacity="0.3"/>
+          <TextBlock Text="Select a channel to play" Foreground="{StaticResource BrMuted}"
+                     FontFamily="Segoe UI" FontSize="14"
+                     HorizontalAlignment="Center" Margin="0,8,0,0"/>
+        </StackPanel>
+
+        <!-- OSD overlay -->
+        <Border x:Name="Osd" Background="#CC000000" CornerRadius="6"
+                Padding="12,6" Margin="16" HorizontalAlignment="Left" VerticalAlignment="Top"
+                Visibility="Collapsed" IsHitTestVisible="False" Panel.ZIndex="10">
+          <TextBlock x:Name="OsdText" Foreground="White" FontFamily="Segoe UI"
+                     FontSize="14" FontWeight="SemiBold"/>
+        </Border>
+
+        <!-- Status overlay (error / loading) -->
+        <Border x:Name="StatusOverlay" Background="#CC000000"
+                HorizontalAlignment="Center" VerticalAlignment="Center"
+                Padding="16,8" CornerRadius="6" Visibility="Collapsed"
+                IsHitTestVisible="False" Panel.ZIndex="10">
+          <TextBlock x:Name="StatusText" Foreground="White" FontFamily="Segoe UI"
+                     FontSize="13" TextAlignment="Center"/>
+        </Border>
+
+        <!-- Controls bar -->
+        <Border x:Name="CtrlBar" Background="#CC000000" VerticalAlignment="Bottom"
+                Padding="8,4" Panel.ZIndex="10">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <Button Grid.Column="0" Style="{StaticResource FlatBtn}" x:Name="BtnPrev"
+                    Content="⏮" FontSize="16" ToolTip="Previous channel (↑)"
+                    Click="BtnPrev_Click"/>
+            <Button Grid.Column="1" Style="{StaticResource FlatBtn}" x:Name="BtnPlayPause"
+                    Content="⏸" FontSize="16" ToolTip="Pause (Space)"
+                    Click="BtnPlayPause_Click"/>
+            <Button Grid.Column="2" Style="{StaticResource FlatBtn}" x:Name="BtnNext"
+                    Content="⏭" FontSize="16" ToolTip="Next channel (↓)"
+                    Click="BtnNext_Click"/>
+            <Button Grid.Column="3" Style="{StaticResource FlatBtn}" x:Name="BtnMute"
+                    Content="🔊" FontSize="14" ToolTip="Mute (M)"
+                    Click="BtnMute_Click"/>
+            <Button Grid.Column="4" Style="{StaticResource FlatBtn}" Content="CC"
+                    FontSize="12" ToolTip="Subtitles (S)"
+                    Click="BtnCC_Click"/>
+            <Slider Grid.Column="5" x:Name="SldVolume" Minimum="0" Maximum="150" Value="100"
+                    VerticalAlignment="Center" Margin="8,0"
+                    ValueChanged="SldVolume_ValueChanged"/>
+            <TextBlock Grid.Column="6" x:Name="TxtVol" Text="100%" Foreground="{StaticResource BrMuted}"
+                       FontFamily="Segoe UI" FontSize="11" VerticalAlignment="Center" Width="36"/>
+          </Grid>
+        </Border>
+
+      </Grid>
+    </Grid>
+  </Grid>
+</Window>
