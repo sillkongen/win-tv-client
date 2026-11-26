@@ -4,12 +4,13 @@
         Title="TV" Background="{StaticResource BrBg}"
         Width="1100" Height="680" MinWidth="420" MinHeight="240"
         WindowStartupLocation="CenterScreen"
-        KeyDown="Window_KeyDown">
+        PreviewKeyDown="Window_KeyDown">
 
   <Grid>
     <Grid.RowDefinitions>
       <RowDefinition x:Name="RowHeader" Height="36"/>
       <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
 
     <!-- ═══ HEADER ═══════════════════════════════════════════════════════ -->
@@ -34,6 +35,8 @@
 
       <!-- Right: controls -->
       <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+        <Button Style="{StaticResource FlatBtn}" Content="📂" FontSize="14" ToolTip="Open playlist (Ctrl+O)"
+                Click="BtnOpen_Click"/>
         <Button Style="{StaticResource FlatBtn}" Content="⊟" ToolTip="Mini / popout (P)"
                 Click="BtnMini_Click"/>
         <Button Style="{StaticResource FlatBtn}" Content="⛶" ToolTip="Fullscreen (F)"
@@ -44,8 +47,8 @@
     <!-- ═══ MAIN ══════════════════════════════════════════════════════════ -->
     <Grid Grid.Row="1">
       <Grid.ColumnDefinitions>
-        <ColumnDefinition x:Name="ColSidebar" Width="260"/>
-        <ColumnDefinition Width="1"/>
+        <ColumnDefinition x:Name="ColSidebar" Width="260" MinWidth="0"/>
+        <ColumnDefinition x:Name="ColSep" Width="5"/>
         <ColumnDefinition Width="*"/>
       </Grid.ColumnDefinitions>
 
@@ -105,8 +108,11 @@
         </ListBox>
       </Grid>
 
-      <!-- Separator -->
-      <Border x:Name="SidebarSep" Grid.Column="1" Background="{StaticResource BrBorder}"/>
+      <!-- Resizable splitter -->
+      <GridSplitter x:Name="SidebarSep" Grid.Column="1"
+                    Width="5" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                    Background="{StaticResource BrBorder}" ShowsPreview="False"
+                    DragCompleted="SidebarSep_DragCompleted"/>
 
       <!-- ═══ VIDEO AREA ══════════════════════════════════════════════════ -->
       <Grid Grid.Column="2" Background="{StaticResource BrVideo}">
@@ -115,12 +121,16 @@
         <ContentControl x:Name="VideoHost" Focusable="False"/>
 
         <!-- Placeholder (shown when nothing is playing) -->
-        <StackPanel x:Name="Placeholder" HorizontalAlignment="Center" VerticalAlignment="Center"
-                    IsHitTestVisible="False">
+        <StackPanel x:Name="Placeholder" HorizontalAlignment="Center" VerticalAlignment="Center">
           <TextBlock Text="📺" FontSize="48" HorizontalAlignment="Center" Opacity="0.3"/>
-          <TextBlock Text="Select a channel to play" Foreground="{StaticResource BrMuted}"
-                     FontFamily="Segoe UI" FontSize="14"
+          <TextBlock x:Name="PlaceholderText" Text="Select a channel to play"
+                     Foreground="{StaticResource BrMuted}" FontFamily="Segoe UI" FontSize="14"
                      HorizontalAlignment="Center" Margin="0,8,0,0"/>
+          <Button x:Name="BtnOpenPlaylist" Content="Open playlist…"
+                  Style="{StaticResource FlatBtn}" FontSize="13"
+                  Background="{StaticResource BrSel}" Foreground="White"
+                  Padding="16,8" Margin="0,16,0,0" HorizontalAlignment="Center"
+                  Visibility="Collapsed" Click="BtnOpen_Click"/>
         </StackPanel>
 
         <!-- OSD overlay -->
@@ -140,44 +150,50 @@
                      FontSize="13" TextAlignment="Center"/>
         </Border>
 
-        <!-- Controls bar -->
-        <Border x:Name="CtrlBar" Background="#CC000000" VerticalAlignment="Bottom"
-                Padding="8,4" Panel.ZIndex="10">
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto"/>
-              <ColumnDefinition Width="Auto"/>
-              <ColumnDefinition Width="Auto"/>
-              <ColumnDefinition Width="Auto"/>
-              <ColumnDefinition Width="Auto"/>
-              <ColumnDefinition Width="*"/>
-              <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-
-            <Button Grid.Column="0" Style="{StaticResource FlatBtn}" x:Name="BtnPrev"
-                    Content="⏮" FontSize="16" ToolTip="Previous channel (↑)"
-                    Click="BtnPrev_Click"/>
-            <Button Grid.Column="1" Style="{StaticResource FlatBtn}" x:Name="BtnPlayPause"
-                    Content="⏸" FontSize="16" ToolTip="Pause (Space)"
-                    Click="BtnPlayPause_Click"/>
-            <Button Grid.Column="2" Style="{StaticResource FlatBtn}" x:Name="BtnNext"
-                    Content="⏭" FontSize="16" ToolTip="Next channel (↓)"
-                    Click="BtnNext_Click"/>
-            <Button Grid.Column="3" Style="{StaticResource FlatBtn}" x:Name="BtnMute"
-                    Content="🔊" FontSize="14" ToolTip="Mute (M)"
-                    Click="BtnMute_Click"/>
-            <Button Grid.Column="4" Style="{StaticResource FlatBtn}" Content="CC"
-                    FontSize="12" ToolTip="Subtitles (S)"
-                    Click="BtnCC_Click"/>
-            <Slider Grid.Column="5" x:Name="SldVolume" Minimum="0" Maximum="150" Value="100"
-                    VerticalAlignment="Center" Margin="8,0"
-                    ValueChanged="SldVolume_ValueChanged"/>
-            <TextBlock Grid.Column="6" x:Name="TxtVol" Text="100%" Foreground="{StaticResource BrMuted}"
-                       FontFamily="Segoe UI" FontSize="11" VerticalAlignment="Center" Width="36"/>
-          </Grid>
-        </Border>
-
       </Grid>
     </Grid>
+
+    <!-- ═══ CONTROLS BAR (row 2 — outside HwndHost airspace) ════════════ -->
+    <Border x:Name="CtrlBar" Grid.Row="2" Background="#FF1A1A1A"
+            BorderBrush="{StaticResource BrBorder}" BorderThickness="0,1,0,0"
+            Padding="8,6">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto"/>  <!-- Prev -->
+          <ColumnDefinition Width="Auto"/>  <!-- Play/Pause -->
+          <ColumnDefinition Width="Auto"/>  <!-- Next -->
+          <ColumnDefinition Width="Auto"/>  <!-- Mute -->
+          <ColumnDefinition Width="Auto"/>  <!-- CC -->
+          <ColumnDefinition Width="*"/>     <!-- spacer -->
+          <ColumnDefinition Width="Auto"/>  <!-- Volume slider -->
+          <ColumnDefinition Width="Auto"/>  <!-- Vol % -->
+        </Grid.ColumnDefinitions>
+
+        <Button Grid.Column="0" Style="{StaticResource FlatBtn}" x:Name="BtnPrev"
+                Content="⏮" FontSize="16" ToolTip="Previous channel (↑)"
+                Click="BtnPrev_Click"/>
+        <Button Grid.Column="1" Style="{StaticResource FlatBtn}" x:Name="BtnPlayPause"
+                Content="⏸" FontSize="16" ToolTip="Pause (Space)"
+                Click="BtnPlayPause_Click"/>
+        <Button Grid.Column="2" Style="{StaticResource FlatBtn}" x:Name="BtnNext"
+                Content="⏭" FontSize="16" ToolTip="Next channel (↓)"
+                Click="BtnNext_Click"/>
+        <Button Grid.Column="3" Style="{StaticResource FlatBtn}" x:Name="BtnMute"
+                Content="🔊" FontSize="14" ToolTip="Mute (M)"
+                Click="BtnMute_Click"/>
+        <Button Grid.Column="4" Style="{StaticResource FlatBtn}" Content="CC"
+                FontSize="12" ToolTip="Subtitles (S)"
+                Click="BtnCC_Click"/>
+        <!-- spacer -->
+        <Slider Grid.Column="6" x:Name="SldVolume" Minimum="0" Maximum="100" Value="100"
+                Width="120" VerticalAlignment="Center"
+                ValueChanged="SldVolume_ValueChanged"/>
+        <TextBlock Grid.Column="7" x:Name="TxtVol" Text="100%"
+                   Foreground="{StaticResource BrMuted}"
+                   FontFamily="Segoe UI" FontSize="11" VerticalAlignment="Center"
+                   Width="36" Margin="4,0,0,0"/>
+      </Grid>
+    </Border>
+
   </Grid>
 </Window>

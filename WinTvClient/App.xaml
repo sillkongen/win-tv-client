@@ -5,6 +5,9 @@
              StartupUri="MainWindow.xaml">
   <Application.Resources>
 
+    <!-- Converters -->
+    <svc:DeadColorConverter x:Key="DeadColorConverter"/>
+
     <!-- Colours -->
     <Color x:Key="CBg">#FF1A1A1A</Color>
     <Color x:Key="CSidebar">#FF111111</Color>
@@ -115,7 +118,44 @@
 
     <!-- Slider -->
     <Style TargetType="Slider">
-      <Setter Property="Foreground" Value="{StaticResource BrSel}"/>
+      <Setter Property="Foreground"        Value="{StaticResource BrSel}"/>
+      <Setter Property="Background"        Value="#FF444444"/>
+      <Setter Property="Height"            Value="20"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Slider">
+            <Grid VerticalAlignment="Center">
+              <!-- Track background -->
+              <Border Height="4" CornerRadius="2" Background="#FF444444" Margin="8,0"/>
+              <!-- Fill up to thumb -->
+              <Border x:Name="PART_SelectionRange" Height="4" CornerRadius="2"
+                      Background="{StaticResource BrSel}" Margin="8,0"
+                      HorizontalAlignment="Left"/>
+              <!-- The actual track with thumb -->
+              <Track x:Name="PART_Track">
+                <Track.DecreaseRepeatButton>
+                  <RepeatButton Command="Slider.DecreaseLarge" Opacity="0"
+                                Focusable="False" Height="4"/>
+                </Track.DecreaseRepeatButton>
+                <Track.Thumb>
+                  <Thumb Width="14" Height="14" Focusable="False">
+                    <Thumb.Template>
+                      <ControlTemplate TargetType="Thumb">
+                        <Ellipse Fill="{StaticResource BrText}" Stroke="Transparent"/>
+                      </ControlTemplate>
+                    </Thumb.Template>
+                  </Thumb>
+                </Track.Thumb>
+                <Track.IncreaseRepeatButton>
+                  <RepeatButton Command="Slider.IncreaseLarge" Opacity="0"
+                                Focusable="False" Height="4"/>
+                </Track.IncreaseRepeatButton>
+              </Track>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
 
   </Application.Resources>

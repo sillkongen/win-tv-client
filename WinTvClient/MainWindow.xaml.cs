@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
+using Microsoft.Win32;
 using System.Windows.Input;
 using System.Windows.Threading;
 using WinTvClient.Models;
@@ -19,6 +20,7 @@ public partial class MainWindow : Window
     List<ChannelViewModel> _all = new();
     ObservableCollection<ChannelViewModel> _filtered = new();
     int              _curIdx    = -1;
+    DispatcherTimer _navTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     bool             _sidebarOn = true;
     bool             _mini;
     bool             _fullscreen;
@@ -26,7 +28,6 @@ public partial class MainWindow : Window
     bool             _sidebarBeforeMini;
     bool             _sidebarBeforeFull;
     DispatcherTimer  _osdTimer  = new() { Interval = TimeSpan.FromSeconds(3) };
-    DispatcherTimer  _volTimer  = new() { Interval = TimeSpan.FromMilliseconds(300) };
     string           _searchPh  = "Search channels";
     bool             _searchPh_active = true;
     string           _curGroup  = "All channels";
@@ -40,18 +41,18 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
-        // Register converter
-        Resources["DeadColorConverter"] = new DeadColorConverter();
-
         LstChannels.ItemsSource = _filtered;
         ChkHideDead.IsChecked   = _state.HideDead;
         _hideDead               = _state.HideDead;
         SldVolume.Value         = _state.Volume;
 
         _osdTimer.Tick += (_, _) => { Osd.Visibility = Visibility.Collapsed; _osdTimer.Stop(); };
-        _volTimer.Tick += (_, _) => { _volTimer.Stop(); if (_player != null) _player.Volume = SldVolume.Value; };
+        _navTimer.Tick += (_, _) => { _navTimer.Stop(); if (_fullscreen) HideNavSidebar(); };
 
         _health.StatusChanged += OnHealthStatusChanged;
+
+        // Direct keyboard handler from the native HwndHost — zero latency, no message queue
+        MpvHost.KeyDown += HandleKey;
 
         Loaded  += OnLoaded;
         Closing += OnClosing;
@@ -81,6 +82,8 @@ public partial class MainWindow : Window
         var source = _state.LastSource ?? GetDefaultPlaylist();
         if (!string.IsNullOrEmpty(source))
             await LoadPlaylistAsync(source);
+        else
+            ShowNoPlaylist();
     }
 
     void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
@@ -97,6 +100,30 @@ public partial class MainWindow : Window
         _health.Dispose();
     }
 
+    // ── open playlist ────────────────────────────────────────────────────────
+    void ShowNoPlaylist()
+    {
+        PlaceholderText.Text        = "No playlist loaded";
+        BtnOpenPlaylist.Visibility  = Visibility.Visible;
+        Placeholder.Visibility      = Visibility.Visible;
+    }
+
+    async void OpenPlaylist()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title  = "Open playlist",
+            Filter = "Playlist files (*.m3u;*.m3u8)|*.m3u;*.m3u8|All files (*.*)|*.*",
+        };
+        if (_state.LastSource != null && !_state.LastSource.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+            dlg.InitialDirectory = Path.GetDirectoryName(_state.LastSource);
+
+        if (dlg.ShowDialog(this) == true)
+            await LoadPlaylistAsync(dlg.FileName);
+    }
+
+    void BtnOpen_Click(object s, RoutedEventArgs e) => OpenPlaylist();
+
     // ── playlist ─────────────────────────────────────────────────────────────
     async Task LoadPlaylistAsync(string source)
     {
@@ -112,6 +139,8 @@ public partial class MainWindow : Window
             return;
         }
 
+        BtnOpenPlaylist.Visibility = Visibility.Collapsed;
+        PlaceholderText.Text       = "Select a channel to play";
         BuildViewModels();
         RebuildList();
         UpdateGroupFilter();
@@ -180,19 +209,49 @@ public partial class MainWindow : Window
     {
         if (_player == null || index < 0 || index >= _channels.Count) return;
         _curIdx = index;
-        _player.Play(_channels[index]);
-        FlashOsd(_channels[index].Name);
-        // Sync list selection
-        var vm = _filtered.FirstOrDefault(v => v.Index == index);
-        if (vm != null) LstChannels.SelectedItem = vm;
+        var ch = _channels[index];
+        FlashOsd(ch.Name);
+        SelectInList(index);
         Placeholder.Visibility = Visibility.Collapsed;
+        var player = _player;
+        Task.Run(() => player.Play(ch));
     }
 
+    // Move selection without playing — Enter/Return or double-click confirms.
     void StepChannel(int delta)
     {
         if (_channels.Count == 0) return;
         int next = Math.Clamp(_curIdx + delta, 0, _channels.Count - 1);
-        if (next != _curIdx) PlayChannel(next);
+        if (next == _curIdx) return;
+        _curIdx = next;
+        SelectInList(_curIdx);
+        FlashOsd(_channels[_curIdx].Name);
+        if (_fullscreen) ShowNavSidebar();
+    }
+
+    void SelectInList(int index)
+    {
+        var vm = _filtered.FirstOrDefault(v => v.Index == index);
+        if (vm == null) return;
+        LstChannels.SelectedItem = vm;
+        LstChannels.ScrollIntoView(vm);
+    }
+
+    // Fullscreen nav sidebar — appears on Up/Down, auto-hides after 3 s
+    void ShowNavSidebar()
+    {
+        ColSidebar.Width      = new GridLength(SIDEBAR_W);
+        ColSep.Width          = new GridLength(5);
+        SidebarSep.Visibility = Visibility.Visible;
+        _navTimer.Stop();
+        _navTimer.Start();
+    }
+
+    void HideNavSidebar()
+    {
+        ColSidebar.Width      = new GridLength(0);
+        ColSep.Width          = new GridLength(0);
+        SidebarSep.Visibility = Visibility.Collapsed;
     }
 
     // ── health ───────────────────────────────────────────────────────────────
@@ -251,29 +310,48 @@ public partial class MainWindow : Window
     }
 
     // ── keyboard ─────────────────────────────────────────────────────────────
+    // WPF path — only active when WPF owns keyboard focus.
+    // When the native HwndHost has Win32 focus, MpvHost.KeyDown already called
+    // HandleKey directly; suppressing here prevents the double-fire caused by
+    // ComponentDispatcher.ThreadPreprocessMessage running before WndProc.
     void Window_KeyDown(object sender, KeyEventArgs e)
     {
+        if (MpvHost.HasFocus) { e.Handled = true; return; }
         if (TxtSearch.IsFocused && e.Key != Key.Escape) return;
+        HandleKey(e.Key);
+        e.Handled = e.Key is Key.Up or Key.Down or Key.Left or Key.Right
+                                   or Key.Enter or Key.Space or Key.Tab;
+    }
 
-        switch (e.Key)
+    // Native HwndHost path — called directly from WndProc on the UI thread,
+    // no message queue round-trip so response is instantaneous
+    void HandleKey(Key key)
+    {
+        if (key == Key.O && Keyboard.Modifiers == ModifierKeys.Control)
         {
-            case Key.Up:    StepChannel(-1); e.Handled = true; break;
-            case Key.Down:  StepChannel(+1); e.Handled = true; break;
-            case Key.Space: _player?.TogglePause(); e.Handled = true; break;
-            case Key.P:     ToggleMini(); e.Handled = true; break;
+            OpenPlaylist(); return;
+        }
+
+        switch (key)
+        {
+            case Key.Up:     StepChannel(-1);  break;
+            case Key.Down:   StepChannel(+1);  break;
+            case Key.Enter:  PlayChannel(_curIdx); break;
+            case Key.Space:  _player?.TogglePause(); break;
+            case Key.P:      ToggleMini();     break;
             case Key.F:
-            case Key.F11:   ToggleFullscreen(); e.Handled = true; break;
-            case Key.Tab:   ToggleSidebar(); e.Handled = true; break;
-            case Key.M:     ToggleMute(); e.Handled = true; break;
-            case Key.S:     ToggleSubs(); e.Handled = true; break;
-            case Key.Left:  ChangeVolume(-5); e.Handled = true; break;
-            case Key.Right: ChangeVolume(+5); e.Handled = true; break;
+            case Key.F11:    ToggleFullscreen(); break;
+            case Key.Tab:    ToggleSidebar();  break;
+            case Key.M:      ToggleMute();     break;
+            case Key.S:      ToggleSubs();     break;
+            case Key.Left:   ChangeVolume(-5); break;
+            case Key.Right:  ChangeVolume(+5); break;
             case Key.Escape when _searchPh_active is false:
                 TxtSearch.Text = _searchPh; _searchPh_active = true; RebuildList(); break;
             case Key.Escape when _fullscreen:
-                ToggleFullscreen(); e.Handled = true; break;
+                ToggleFullscreen(); break;
             case Key.Escape when _mini:
-                ToggleMini(); e.Handled = true; break;
+                ToggleMini(); break;
             case Key.OemQuestion:
             case Key.Divide:
                 TxtSearch.Focus(); break;
@@ -286,9 +364,16 @@ public partial class MainWindow : Window
     void SetSidebar(bool show)
     {
         _sidebarOn = show;
-        ColSidebar.Width  = show ? new GridLength(SIDEBAR_W) : new GridLength(0);
+        ColSidebar.Width      = show ? new GridLength(SIDEBAR_W) : new GridLength(0);
         SidebarSep.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         if (show) LstChannels.Focus();
+    }
+
+    // Save sidebar width when user drags the splitter
+    void SidebarSep_DragCompleted(object s, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
+    {
+        if (ColSidebar.ActualWidth > 10)
+            _sidebarOn = true;
     }
 
     // ── mini / popout ─────────────────────────────────────────────────────────
@@ -300,19 +385,23 @@ public partial class MainWindow : Window
         if (mini)
         {
             if (_fullscreen) SetFullscreen(false);
-            _sizeBeforeMini   = new Size(Width, Height);
+            _sizeBeforeMini    = new Size(Width, Height);
             _sidebarBeforeMini = _sidebarOn;
-            Header.Visibility = Visibility.Collapsed;
-            RowHeader.Height  = new GridLength(0);
+            Header.Visibility  = Visibility.Collapsed;
+            RowHeader.Height   = new GridLength(0);
+            CtrlBar.Visibility = Visibility.Collapsed;
             SetSidebar(false);
+            ColSep.Width = new GridLength(0);
             Width    = MINI_W;
             Height   = MINI_H;
             Topmost  = true;
         }
         else
         {
-            Header.Visibility = Visibility.Visible;
-            RowHeader.Height  = new GridLength(36);
+            Header.Visibility  = Visibility.Visible;
+            RowHeader.Height   = new GridLength(36);
+            CtrlBar.Visibility = Visibility.Visible;
+            ColSep.Width = new GridLength(5);
             if (_sidebarBeforeMini) SetSidebar(true);
             Width    = _sizeBeforeMini.Width;
             Height   = _sizeBeforeMini.Height;
@@ -331,7 +420,9 @@ public partial class MainWindow : Window
             _sidebarBeforeFull = _sidebarOn;
             Header.Visibility  = Visibility.Collapsed;
             RowHeader.Height   = new GridLength(0);
+            CtrlBar.Visibility = Visibility.Collapsed;
             SetSidebar(false);
+            ColSep.Width = new GridLength(0);   // close the 5px gap
             WindowStyle  = WindowStyle.None;
             WindowState  = WindowState.Maximized;
         }
@@ -341,6 +432,8 @@ public partial class MainWindow : Window
             WindowStyle  = WindowStyle.SingleBorderWindow;
             Header.Visibility = Visibility.Visible;
             RowHeader.Height  = new GridLength(36);
+            CtrlBar.Visibility = Visibility.Visible;
+            ColSep.Width = new GridLength(5);
             if (_sidebarBeforeFull) SetSidebar(true);
         }
     }
@@ -348,7 +441,7 @@ public partial class MainWindow : Window
     // ── volume / mute / subs ─────────────────────────────────────────────────
     void ChangeVolume(double delta)
     {
-        SldVolume.Value = Math.Clamp(SldVolume.Value + delta, 0, 150);
+        SldVolume.Value = Math.Clamp(SldVolume.Value + delta, 0, 100);
     }
 
     void ToggleMute()
@@ -389,8 +482,7 @@ public partial class MainWindow : Window
     {
         int pct = (int)e.NewValue;
         if (TxtVol != null) TxtVol.Text = $"{pct}%";
-        _volTimer.Stop();
-        _volTimer.Start();
+        if (_player != null) _player.Volume = pct;
     }
 
     // ── channel list events ───────────────────────────────────────────────────

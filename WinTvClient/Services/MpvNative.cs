@@ -82,19 +82,20 @@ internal static class MpvNative
         MpvFormat format, out long data);
 
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-    public static extern int mpv_get_property_double(IntPtr ctx,
-        [MarshalAs(UnmanagedType.LPUTF8Str)] string name,
-        MpvFormat format, out double data);
-
-    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
     public static extern int mpv_set_property(IntPtr ctx,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string name,
         MpvFormat format, ref long data);
 
-    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-    public static extern int mpv_set_property_double(IntPtr ctx,
+    // Same entry point, different data type (double instead of long)
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, EntryPoint = "mpv_set_property")]
+    public static extern int mpv_set_property_dbl(IntPtr ctx,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string name,
         MpvFormat format, ref double data);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, EntryPoint = "mpv_get_property")]
+    public static extern int mpv_get_property_dbl(IntPtr ctx,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string name,
+        MpvFormat format, out double data);
 
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
     public static extern int mpv_command_string(IntPtr ctx,
@@ -136,7 +137,7 @@ internal static class MpvNative
 
     public static double GetDouble(IntPtr ctx, string name)
     {
-        mpv_get_property_double(ctx, name, MpvFormat.Double, out double v);
+        mpv_get_property_dbl(ctx, name, MpvFormat.Double, out double v);
         return v;
     }
 
@@ -148,6 +149,6 @@ internal static class MpvNative
 
     public static void SetDouble(IntPtr ctx, string name, double value)
     {
-        mpv_set_property_double(ctx, name, MpvFormat.Double, ref value);
+        mpv_set_property_dbl(ctx, name, MpvFormat.Double, ref value);
     }
 }

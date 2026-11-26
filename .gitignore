@@ -17,6 +17,9 @@ venv/
 # App state
 *.json
 
+# Release archives
+*.zip
+
 # OS
 Thumbs.db
 desktop.ini

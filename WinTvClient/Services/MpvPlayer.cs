@@ -28,16 +28,21 @@ public sealed class MpvPlayer : IDisposable
         long wid = hwnd;
         mpv_set_option(_ctx, "wid", MpvFormat.Int64, ref wid);
 
-        // Playback options
-        mpv_set_option_string(_ctx, "osc",                    "no");
-        mpv_set_option_string(_ctx, "input-default-bindings", "no");
-        mpv_set_option_string(_ctx, "input-vo-keyboard",      "no");
-        mpv_set_option_string(_ctx, "ytdl",                   "no");
-        mpv_set_option_string(_ctx, "cache",                  "yes");
-        mpv_set_option_string(_ctx, "network-timeout",        "15");
-        mpv_set_option_string(_ctx, "demuxer-max-bytes",      "512MiB");
-        mpv_set_option_string(_ctx, "demuxer-max-back-bytes", "50MiB");
-        mpv_set_option_string(_ctx, "sub-visibility",         "no");
+        // Low-latency live TV profile — minimises buffer fill time before first frame
+        mpv_set_option_string(_ctx, "profile",                 "low-latency");
+        // Hardware video decoding — GPU path is dramatically faster than CPU
+        mpv_set_option_string(_ctx, "hwdec",                   "auto-safe");
+        // Tight network buffer — enough to absorb minor jitter, not minutes of content
+        mpv_set_option_string(_ctx, "demuxer-max-bytes",       "2MiB");
+        mpv_set_option_string(_ctx, "demuxer-max-back-bytes",  "1MiB");
+        // Give up on dead streams quickly
+        mpv_set_option_string(_ctx, "network-timeout",         "5");
+        // No on-screen controls or key capture
+        mpv_set_option_string(_ctx, "osc",                     "no");
+        mpv_set_option_string(_ctx, "input-default-bindings",  "no");
+        mpv_set_option_string(_ctx, "input-vo-keyboard",       "no");
+        mpv_set_option_string(_ctx, "ytdl",                    "no");
+        mpv_set_option_string(_ctx, "sub-visibility",          "no");
 
         if (debug)
             mpv_set_option_string(_ctx, "terminal", "yes");
