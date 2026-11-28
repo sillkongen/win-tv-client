@@ -84,7 +84,10 @@
         <!-- Channel list -->
         <ListBox x:Name="LstChannels" Grid.Row="3"
                  Background="Transparent" BorderThickness="0"
+                 ScrollViewer.CanContentScroll="True"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 VirtualizingPanel.IsVirtualizing="True"
+                 VirtualizingPanel.VirtualizationMode="Recycling"
                  ItemContainerStyle="{StaticResource ChannelItem}"
                  SelectionChanged="LstChannels_SelectionChanged"
                  MouseDoubleClick="LstChannels_DoubleClick">
@@ -186,7 +189,7 @@
                 Click="BtnCC_Click"/>
         <!-- spacer -->
         <Slider Grid.Column="6" x:Name="SldVolume" Minimum="0" Maximum="100" Value="100"
-                Width="120" VerticalAlignment="Center"
+                Width="120" VerticalAlignment="Center" IsMoveToPointEnabled="True"
                 ValueChanged="SldVolume_ValueChanged"/>
         <TextBlock Grid.Column="7" x:Name="TxtVol" Text="100%"
                    Foreground="{StaticResource BrMuted}"

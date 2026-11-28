@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
 using Microsoft.Win32;
@@ -18,9 +17,13 @@ public partial class MainWindow : Window
     AppState         _state     = AppState.Load();
     List<Channel>    _channels  = new();
     List<ChannelViewModel> _all = new();
-    ObservableCollection<ChannelViewModel> _filtered = new();
+    List<ChannelViewModel> _filtered = new();
+    readonly Dictionary<int, int> _visibleIndexByChannelIndex = new();
     int              _curIdx    = -1;
+    int              _deadChannelCount;
     DispatcherTimer _navTimer = new() { Interval = TimeSpan.FromSeconds(3) };
+    DispatcherTimer _searchTimer = new() { Interval = TimeSpan.FromMilliseconds(150) };
+    DispatcherTimer _healthFilterTimer = new() { Interval = TimeSpan.FromMilliseconds(150) };
     bool             _sidebarOn = true;
     bool             _mini;
     bool             _fullscreen;
@@ -48,6 +51,8 @@ public partial class MainWindow : Window
 
         _osdTimer.Tick += (_, _) => { Osd.Visibility = Visibility.Collapsed; _osdTimer.Stop(); };
         _navTimer.Tick += (_, _) => { _navTimer.Stop(); if (_fullscreen) HideNavSidebar(); };
+        _searchTimer.Tick += (_, _) => { _searchTimer.Stop(); RebuildList(); };
+        _healthFilterTimer.Tick += (_, _) => { _healthFilterTimer.Stop(); RebuildList(); };
 
         _health.StatusChanged += OnHealthStatusChanged;
 
@@ -98,6 +103,8 @@ public partial class MainWindow : Window
 
         _player?.Dispose();
         _health.Dispose();
+        _searchTimer.Stop();
+        _healthFilterTimer.Stop();
     }
 
     // ── open playlist ────────────────────────────────────────────────────────
@@ -159,29 +166,38 @@ public partial class MainWindow : Window
         _all = _channels
             .Select((ch, i) => new ChannelViewModel(ch, i))
             .ToList();
+        _deadChannelCount = 0;
     }
 
     void RebuildList()
     {
+        _searchTimer.Stop();
+        _healthFilterTimer.Stop();
         var query = _searchPh_active ? "" :
                     TxtSearch.Text.Trim().ToLowerInvariant();
 
-        _filtered.Clear();
+        var filtered = new List<ChannelViewModel>(_all.Count);
+        _visibleIndexByChannelIndex.Clear();
         foreach (var vm in _all)
         {
             if (_hideDead && vm.Status == StreamStatus.Dead) continue;
             if (_curGroup != "All channels" && vm.Group != _curGroup) continue;
             if (!string.IsNullOrEmpty(query) &&
                 !vm.Name!.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
-            _filtered.Add(vm);
+            _visibleIndexByChannelIndex.Add(vm.Index, filtered.Count);
+            filtered.Add(vm);
         }
 
+        _filtered = filtered;
+        LstChannels.ItemsSource = _filtered;
+
         // Re-select current
-        if (_curIdx >= 0)
+        if (_visibleIndexByChannelIndex.TryGetValue(_curIdx, out var visibleIndex))
         {
-            var cur = _filtered.FirstOrDefault(v => v.Index == _curIdx);
-            if (cur != null) LstChannels.SelectedItem = cur;
+            LstChannels.SelectedIndex = visibleIndex;
+            LstChannels.ScrollIntoView(_filtered[visibleIndex]);
         }
+        else LstChannels.SelectedIndex = -1;
 
         UpdateChannelCount();
     }
@@ -199,42 +215,49 @@ public partial class MainWindow : Window
 
     void UpdateChannelCount()
     {
-        int total = _all.Count;
-        int dead  = _all.Count(v => v.Status == StreamStatus.Dead);
-        TxtChannelCount.Text = $"· {total} channels, {dead} dead";
+        TxtChannelCount.Text = $"· {_all.Count} channels, {_deadChannelCount} dead";
     }
 
     // ── playback ─────────────────────────────────────────────────────────────
     void PlayChannel(int index)
     {
-        if (_player == null || index < 0 || index >= _channels.Count) return;
+        var player = _player;
+        if (player == null || index < 0 || index >= _channels.Count) return;
         _curIdx = index;
         var ch = _channels[index];
         FlashOsd(ch.Name);
-        SelectInList(index);
+        SelectInList(_all[index]);
         Placeholder.Visibility = Visibility.Collapsed;
-        var player = _player;
-        Task.Run(() => player.Play(ch));
+        player.Play(ch);
     }
 
     // Move selection without playing — Enter/Return or double-click confirms.
     void StepChannel(int delta)
     {
-        if (_channels.Count == 0) return;
-        int next = Math.Clamp(_curIdx + delta, 0, _channels.Count - 1);
-        if (next == _curIdx) return;
-        _curIdx = next;
-        SelectInList(_curIdx);
-        FlashOsd(_channels[_curIdx].Name);
+        if (_filtered.Count == 0) return;
+
+        var currentVisibleIndex = LstChannels.SelectedIndex;
+        if (currentVisibleIndex < 0 &&
+            !_visibleIndexByChannelIndex.TryGetValue(_curIdx, out currentVisibleIndex))
+            currentVisibleIndex = delta > 0 ? -1 : _filtered.Count;
+
+        var nextVisibleIndex = Math.Clamp(currentVisibleIndex + delta, 0, _filtered.Count - 1);
+        if (nextVisibleIndex == currentVisibleIndex) return;
+
+        var next = _filtered[nextVisibleIndex];
+        _curIdx = next.Index;
+        SelectInList(next);
+        FlashOsd(next.Name ?? next.Channel.Name);
         if (_fullscreen) ShowNavSidebar();
     }
 
-    void SelectInList(int index)
+    void SelectInList(ChannelViewModel channel)
     {
-        var vm = _filtered.FirstOrDefault(v => v.Index == index);
-        if (vm == null) return;
-        LstChannels.SelectedItem = vm;
-        LstChannels.ScrollIntoView(vm);
+        if (!_visibleIndexByChannelIndex.TryGetValue(channel.Index, out var visibleIndex))
+            return;
+
+        LstChannels.SelectedIndex = visibleIndex;
+        LstChannels.ScrollIntoView(channel);
     }
 
     // Fullscreen nav sidebar — appears on Up/Down, auto-hides after 3 s
@@ -259,11 +282,19 @@ public partial class MainWindow : Window
     {
         Dispatcher.InvokeAsync(() =>
         {
-            var vm = _all.FirstOrDefault(v => v.Index == index);
-            if (vm != null) vm.Status = status;
+            // A probe from a replaced playlist may complete after the new list is loaded.
+            if (index < 0 || index >= _all.Count) return;
 
-            if (_hideDead && status == StreamStatus.Dead)
-                RebuildList();
+            var vm = _all[index];
+            var wasDead = vm.Status == StreamStatus.Dead;
+            vm.Status = status;
+
+            if (wasDead != (status == StreamStatus.Dead))
+                _deadChannelCount += status == StreamStatus.Dead ? 1 : -1;
+
+            if (_hideDead && wasDead != (status == StreamStatus.Dead) &&
+                !_healthFilterTimer.IsEnabled)
+                _healthFilterTimer.Start();
 
             UpdateChannelCount();
         });
@@ -488,7 +519,8 @@ public partial class MainWindow : Window
     // ── channel list events ───────────────────────────────────────────────────
     void LstChannels_SelectionChanged(object s, System.Windows.Controls.SelectionChangedEventArgs e)
     {
-        // selection-only; double-click plays
+        if (LstChannels.SelectedItem is ChannelViewModel channel)
+            _curIdx = channel.Index;
     }
 
     void LstChannels_DoubleClick(object s, MouseButtonEventArgs e)
@@ -521,7 +553,9 @@ public partial class MainWindow : Window
 
     void TxtSearch_TextChanged(object s, System.Windows.Controls.TextChangedEventArgs e)
     {
-        if (!_searchPh_active) RebuildList();
+        if (_searchPh_active) return;
+        _searchTimer.Stop();
+        _searchTimer.Start();
     }
 
     // ── group filter ──────────────────────────────────────────────────────────

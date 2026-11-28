@@ -121,6 +121,6 @@ public static class PlaylistParser
         {
             text = await File.ReadAllTextAsync(source, ct);
         }
-        return Parse(text);
+        return await Task.Run(() => Parse(text), ct);
     }
 }

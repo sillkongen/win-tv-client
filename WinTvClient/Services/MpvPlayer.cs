@@ -30,6 +30,7 @@ public sealed class MpvPlayer : IDisposable
 
         // Low-latency live TV profile — minimises buffer fill time before first frame
         mpv_set_option_string(_ctx, "profile",                 "low-latency");
+        mpv_set_option_string(_ctx, "audio-buffer",            "0.4");
         // Hardware video decoding — GPU path is dramatically faster than CPU
         mpv_set_option_string(_ctx, "hwdec",                   "auto-safe");
         // Tight network buffer — enough to absorb minor jitter, not minutes of content
