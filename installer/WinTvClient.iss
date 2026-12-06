@@ -18,6 +18,7 @@ LicenseFile=..\LICENSE
 InfoBeforeFile=..\THIRD_PARTY_NOTICES.txt
 OutputDir=..\dist
 OutputBaseFilename=WinTvClient-{#AppVersion}-win-x64-setup
+SetupIconFile=..\WinTvClient\assets\Icon.ico
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern

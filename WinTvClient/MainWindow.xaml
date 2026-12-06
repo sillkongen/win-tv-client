@@ -1,7 +1,7 @@
 <Window x:Class="WinTvClient.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="TV" Background="{StaticResource BrBg}"
+        Title="TV" Icon="assets/Icon.png" Background="{StaticResource BrBg}"
         Width="1100" Height="680" MinWidth="420" MinHeight="240"
         WindowStartupLocation="CenterScreen"
         PreviewKeyDown="Window_KeyDown">

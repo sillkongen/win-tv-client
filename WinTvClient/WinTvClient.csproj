@@ -9,5 +9,11 @@
     <RootNamespace>WinTvClient</RootNamespace>
     <AssemblyName>WinTvClient</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>assets\Icon.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="assets\Icon.png"/>
+    <None Include="assets\Icon.ico" CopyToOutputDirectory="PreserveNewest"/>
+  </ItemGroup>
 </Project>
