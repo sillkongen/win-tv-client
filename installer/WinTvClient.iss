@@ -1,5 +1,5 @@
 #define AppName    "Win TV Client"
-#define AppVersion "0.1.1"
+#define AppVersion "0.1.1a"
 #define AppPublisher "Oskar Agustsson"
 #define AppURL     "https://github.com/sillkongen/win-tv-client"
 #define PublishDir "..\WinTvClient\bin\Release\net11.0-windows\win-x64\publish"
@@ -25,7 +25,7 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 UninstallDisplayIcon={app}\WinTvClient.exe
 UninstallDisplayName={#AppName}
-VersionInfoVersion={#AppVersion}
+VersionInfoVersion=0.1.1.1
 VersionInfoCompany={#AppPublisher}
 VersionInfoDescription={#AppName} Installer
 
@@ -36,21 +36,13 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
 
 [Files]
-; Main executable
-Source: "{#PublishDir}\WinTvClient.exe";              DestDir: "{app}"; Flags: ignoreversion
+; All self-contained runtime files (EXE + managed DLLs + native WPF runtime)
+Source: "{#PublishDir}\*";       DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; mpv shared library (LGPL 2.1+) — https://github.com/mpv-player/mpv
-Source: "{#PublishDir}\mpv-2.dll";                    DestDir: "{app}"; Flags: ignoreversion
-; WPF native runtime components
-Source: "{#PublishDir}\DirectWriteForwarder.dll";      DestDir: "{app}"; Flags: ignoreversion
-Source: "{#PublishDir}\D3DCompiler_47_cor3.dll";      DestDir: "{app}"; Flags: ignoreversion
-Source: "{#PublishDir}\ijwhost.dll";                  DestDir: "{app}"; Flags: ignoreversion
-Source: "{#PublishDir}\PenImc_cor3.dll";              DestDir: "{app}"; Flags: ignoreversion
-Source: "{#PublishDir}\PresentationNative_cor3.dll";  DestDir: "{app}"; Flags: ignoreversion
-Source: "{#PublishDir}\vcruntime140_cor3.dll";        DestDir: "{app}"; Flags: ignoreversion
-Source: "{#PublishDir}\wpfgfx_cor3.dll";              DestDir: "{app}"; Flags: ignoreversion
+Source: "{#PublishDir}\mpv-2.dll"; DestDir: "{app}"; Flags: ignoreversion
 ; License and third-party notices
-Source: "..\LICENSE";                                 DestDir: "{app}"; Flags: ignoreversion
-Source: "..\THIRD_PARTY_NOTICES.txt";                 DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENSE";              DestDir: "{app}"; Flags: ignoreversion
+Source: "..\THIRD_PARTY_NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#AppName}";           Filename: "{app}\WinTvClient.exe"
