@@ -15,5 +15,6 @@
   <ItemGroup>
     <Resource Include="assets\Icon.png"/>
     <None Include="assets\Icon.ico" CopyToOutputDirectory="PreserveNewest"/>
+    <SplashScreen Include="assets\Splash.png"/>
   </ItemGroup>
 </Project>
