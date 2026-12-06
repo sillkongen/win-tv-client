@@ -1,6 +1,5 @@
 using System.IO;
 using System.Windows;
-using Microsoft.Win32;
 using System.Windows.Input;
 using System.Windows.Threading;
 using WinTvClient.Models;
@@ -117,16 +116,9 @@ public partial class MainWindow : Window
 
     async void OpenPlaylist()
     {
-        var dlg = new OpenFileDialog
-        {
-            Title  = "Open playlist",
-            Filter = "Playlist files (*.m3u;*.m3u8)|*.m3u;*.m3u8|All files (*.*)|*.*",
-        };
-        if (_state.LastSource != null && !_state.LastSource.StartsWith("http", StringComparison.OrdinalIgnoreCase))
-            dlg.InitialDirectory = Path.GetDirectoryName(_state.LastSource);
-
-        if (dlg.ShowDialog(this) == true)
-            await LoadPlaylistAsync(dlg.FileName);
+        var dlg = new OpenSourceDialog(_state.LastSource) { Owner = this };
+        if (dlg.ShowDialog() == true && dlg.Source != null)
+            await LoadPlaylistAsync(dlg.Source);
     }
 
     void BtnOpen_Click(object s, RoutedEventArgs e) => OpenPlaylist();

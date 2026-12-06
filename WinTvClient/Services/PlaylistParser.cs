@@ -116,6 +116,21 @@ public static class PlaylistParser
             using var http = new HttpClient();
             http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 tv-client/1.0");
             text = await http.GetStringAsync(source, ct);
+
+            // Servers often emit stream URLs with localhost/127.0.0.1 — only valid
+            // on the server itself.  When the playlist came from a remote host, rewrite
+            // those references so the client actually reaches the server.
+            var uri = new Uri(source);
+            if (!uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) &&
+                uri.Host != "127.0.0.1")
+            {
+                var actual    = $"{uri.Scheme}://{uri.Host}:{uri.Port}";
+                var localPort = $":{uri.Port}";
+                text = text.Replace($"http://localhost{localPort}",  actual, StringComparison.OrdinalIgnoreCase);
+                text = text.Replace($"https://localhost{localPort}", actual, StringComparison.OrdinalIgnoreCase);
+                text = text.Replace($"http://127.0.0.1{localPort}",  actual, StringComparison.OrdinalIgnoreCase);
+                text = text.Replace($"https://127.0.0.1{localPort}", actual, StringComparison.OrdinalIgnoreCase);
+            }
         }
         else
         {

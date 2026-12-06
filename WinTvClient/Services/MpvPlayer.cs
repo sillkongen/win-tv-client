@@ -28,14 +28,19 @@ public sealed class MpvPlayer : IDisposable
         long wid = hwnd;
         mpv_set_option(_ctx, "wid", MpvFormat.Int64, ref wid);
 
-        // Low-latency live TV profile — minimises buffer fill time before first frame
+        // Low-latency live TV base profile
         mpv_set_option_string(_ctx, "profile",                 "low-latency");
-        mpv_set_option_string(_ctx, "audio-buffer",            "0.4");
+        // Override the profile's demuxer-readahead-secs=0 — zero is too aggressive for
+        // HLS: mpv starts mid-GOP, shows one frame, then stalls until the next I-frame.
+        // 2 s gives it enough data to find a keyframe boundary before presenting.
+        mpv_set_option_string(_ctx, "demuxer-readahead-secs",  "2");
         // Hardware video decoding — GPU path is dramatically faster than CPU
         mpv_set_option_string(_ctx, "hwdec",                   "auto-safe");
         // Tight network buffer — enough to absorb minor jitter, not minutes of content
-        mpv_set_option_string(_ctx, "demuxer-max-bytes",       "2MiB");
+        mpv_set_option_string(_ctx, "demuxer-max-bytes",       "4MiB");
         mpv_set_option_string(_ctx, "demuxer-max-back-bytes",  "1MiB");
+        // Live stream sync — desync lets mpv drop frames to stay at the live edge
+        mpv_set_option_string(_ctx, "video-sync",              "desync");
         // Give up on dead streams quickly
         mpv_set_option_string(_ctx, "network-timeout",         "5");
         // No on-screen controls or key capture
