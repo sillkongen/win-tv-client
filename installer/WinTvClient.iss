@@ -41,6 +41,7 @@ Source: "{#PublishDir}\WinTvClient.exe";              DestDir: "{app}"; Flags: i
 ; mpv shared library (LGPL 2.1+) — https://github.com/mpv-player/mpv
 Source: "{#PublishDir}\mpv-2.dll";                    DestDir: "{app}"; Flags: ignoreversion
 ; WPF native runtime components
+Source: "{#PublishDir}\DirectWriteForwarder.dll";      DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PublishDir}\D3DCompiler_47_cor3.dll";      DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PublishDir}\ijwhost.dll";                  DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PublishDir}\PenImc_cor3.dll";              DestDir: "{app}"; Flags: ignoreversion
